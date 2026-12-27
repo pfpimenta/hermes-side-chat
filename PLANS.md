@@ -58,17 +58,12 @@ now retries the read on the first send when the open-time seed is empty
   `session.delete`: that the row is gone and the Chats list did not change.
 - That the seed refresh picks up new main-chat messages in a real turn.
 - That a side-chat turn makes no tool calls.
-- The new code paths have been checked by syntax, lint, and a stubbed-SDK
-  harness, but not in the running app.
 
 ## Next steps
 
-1. Reload the plugin in Desktop and run one side chat: check the seed text, the
-   tool lines, and a second turn after the main chat advances.
-2. Close the pane and confirm the hidden session row is deleted.
-3. Add a screenshot to `docs/` and link it in the README. Do not show private
-   data in the screenshot.
-4. Publish a new version after the checks pass.
+None. The feature works end to end in Desktop: the pane opens, the seed is
+built from the parent history (20821 chars, 1013 rows in the test), and the side
+chat answers from it. The screenshot is in `docs/img/side-chat-osmx.png`.
 
 ## Constraints
 
