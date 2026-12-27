@@ -276,6 +276,36 @@ async function refreshSeed(chat) {
   return fresh
 }
 
+/** First-turn fallback: if the seed built at open time is empty (the parent
+ *  history read failed or came back empty), try once more at send time. */
+async function loadSeedOnDemand(chat) {
+  if (!chat || chat.seedTranscript) {
+    return chat && chat.seedTranscript
+  }
+  if (!chat.parentSessionId) {
+    return ''
+  }
+  try {
+    const history = await host.request(
+      'session.history',
+      { session_id: chat.parentSessionId },
+      60000
+    )
+    const rows = buildDiscussSeed((history && history.messages) || [])
+    if (!rows.length) {
+      return ''
+    }
+    chat.seededRows = rows
+    chat.seedCount = rows.length
+    chat.seedTranscript = rows
+      .map(row => `${row.role.toUpperCase()}: ${row.content}`)
+      .join('\n\n')
+    return chat.seedTranscript
+  } catch {
+    return ''
+  }
+}
+
 async function createDiscuss() {
   const parent = currentDiscussParent()
   if (!parent.sessionId || discussUi.busy) {
@@ -873,7 +903,10 @@ function DiscussPane({ chatId }) {
     chat.status = 'Thinking…'
     emitDiscuss()
     const firstTurn = chat.messages.filter(message => message.role === 'assistant').length === 0
-    const initialSeed = firstTurn && chat.seedTranscript
+    let initialSeed = firstTurn && chat.seedTranscript
+    if (firstTurn && !initialSeed) {
+      initialSeed = await loadSeedOnDemand(chat)
+    }
     let fresh = []
     if (!firstTurn) {
       try {
