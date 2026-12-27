@@ -324,12 +324,21 @@ async function createDiscuss() {
         parentProvider = (res && res.provider) || ''
       })
       .catch(() => undefined)
-    const history = await host.request(
-      'session.history',
-      { session_id: parent.sessionId },
-      60000
-    )
+    let history = null
+    let historyErr = ''
+    try {
+      history = await host.request(
+        'session.history',
+        { session_id: parent.sessionId },
+        60000
+      )
+    } catch (err) {
+      historyErr = (err && err.message) || String(err)
+    }
     const messages = (history && history.messages) || []
+    if (historyErr) {
+      console.warn('[side-chat] session.history failed', historyErr)
+    }
     const seed = buildDiscussSeed(messages)
     const seedTranscript = seed
       .map(message => `${message.role.toUpperCase()}: ${message.content}`)
