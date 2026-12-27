@@ -16,13 +16,19 @@ tools, and never appears in the chats sidebar.
   with `dock: { pane: 'workspace', pos: 'right' }`.
 - The side session is created with `session.create` and `hidden: true`,
   `toolsets: []`. The prompt starts with a discussion-only instruction.
-- The seed is the last 80 messages of the parent, up to 40000 characters. It is
-  read from `session.history` when the side chat opens.
+- The seed is the last 80 messages of the parent, up to 25000 characters, read
+  from `session.history`. Tool rows appear as one line: tool name plus a short
+  preview of its arguments or result.
+- The seed refreshes on every turn: the plugin re-reads the parent history and
+  adds only the rows that are new since the last read.
 - No local storage is used. Store reads return `{}` and saves are no-ops.
 - `onClose` of the pane calls `discardSideChat`: it drops the chat from memory,
-  closes the live session, and archives the hidden row.
+  closes the live session, then deletes its stored row (`session.delete`). It
+  runs after the close settles, because `session.delete` refuses a live
+  session.
 - Removed from the fork: the summary bubble (`composer.top`), the catch-up recap,
-  the summary/recap caches, the resume dialog, and the side-chat manager.
+  the summary/recap caches, the resume dialog, the side-chat manager, the Copy
+  hand-back button, the LLM title generation, and all dead code.
 
 ### Verified
 
@@ -39,21 +45,21 @@ tools, and never appears in the chats sidebar.
 
 ### Not verified yet
 
-- Closing the pane: that `discardSideChat` archives the hidden row and that the
-  Chats list did not change.
-- That the side chat has no tool calls in a real turn.
+- Closing the pane after the switch from `session.archive` to
+  `session.delete`: that the row is gone and the Chats list did not change.
+- That the seed refresh picks up new main-chat messages in a real turn.
+- That a side-chat turn makes no tool calls.
+- The new code paths have been checked by syntax, lint, and a stubbed-SDK
+  harness, but not in the running app.
 
 ## Next steps
 
-1. Confirm that closing the pane archives the hidden session and that the
-   Chats list did not change.
-2. Confirm that a side-chat turn makes no tool calls.
-3. Fix the dead-code warnings (`clip`, unused style objects) and remove them.
-4. Decide whether the seed should refresh on every turn, so the side chat sees
-   new main-chat messages after it opened.
-5. Decide whether closing the pane should delete the hidden row instead of
-   archiving it.
-6. Add a screenshot to `docs/` and link it in the README.
+1. Reload the plugin in Desktop and run one side chat: check the seed text, the
+   tool lines, and a second turn after the main chat advances.
+2. Close the pane and confirm the hidden session row is deleted.
+3. Add a screenshot to `docs/` and link it in the README. Do not show private
+   data in the screenshot.
+4. Publish a new version after the checks pass.
 
 ## Constraints
 

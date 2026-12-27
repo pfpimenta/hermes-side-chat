@@ -20,8 +20,7 @@ import {
   SelectValue,
   surfaceModelSwitchConfirm,
   Textarea,
-  useValue,
-  writeClipboardText
+  useValue
 } from '@hermes/plugin-sdk'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { jsx, jsxs } from 'react/jsx-runtime'
@@ -30,64 +29,8 @@ const ID = 'side-chat'
 const DISCUSSION_PREFIX =
   '[Discussion-only side session. Do not call tools. Do not modify files. Answer from the provided session context. If the context is insufficient, say so plainly.]\n\n'
 const DISCUSSION_SEED_MAX_MESSAGES = 80
-const DISCUSSION_SEED_MAX_CHARS = 40000
+const DISCUSSION_SEED_MAX_CHARS = 25000
 
-
-
-
-const HANDOFF_INSTRUCTIONS = [
-  'You summarise a side discussion so it can be handed back to the main agent.',
-  'The user may have only asked a question and received advice. Do NOT describe advice as a decision, agreement, or outcome unless the user explicitly said they agreed.',
-  'Return plain text with these sections, each heading alone on its own line:',
-  'USER ASKED',
-  'SIDE SESSION ADVISED',
-  'DECISIONS',
-  'SUGGESTED NEXT ACTIONS',
-  'CONFIRM WITH USER',
-  'In DECISIONS, record only decisions the user explicitly stated. If the user did not decide anything, write exactly: None recorded.',
-  'In SUGGESTED NEXT ACTIONS, list what the side session recommended, not what the user agreed to.',
-  'In CONFIRM WITH USER, list the questions the main session should ask the user before acting, ideally as a Hermes questionnaire.',
-  'Use 2-4 short bullets per section, each under 20 words. No preamble, no markdown symbols. Be concrete and preserve the distinction between the user and the assistant.'
-].join(' ')
-
-
-// ── live completion store ────────────────────────────────────────────────────
-// message.complete gives us the final text without re-reading a long history.
-
-// ── session recap cache ──────────────────────────────────────────────────────
-function lastAssistantText(messages) {
-  if (!Array.isArray(messages)) {
-    return ''
-  }
-  for (let i = messages.length - 1; i >= 0; i -= 1) {
-    const m = messages[i]
-    if (!m || m.role !== 'assistant') {
-      continue
-    }
-    // session.history projects assistant rows as `text`; live payloads and
-    // some older projections use `content`. Accept either.
-    const raw =
-      typeof m.text === 'string' && m.text.trim()
-        ? m.text
-        : typeof m.content === 'string'
-          ? m.content
-          : ''
-    const text = raw.trim()
-    if (!text || text.startsWith('[System:')) {
-      continue
-    }
-    return text
-  }
-  return ''
-}
-
-function clip(text, limit) {
-  const value = typeof text === 'string' ? text.trim() : ''
-  if (!value) {
-    return ''
-  }
-  return value.length <= limit ? value : `${value.slice(0, limit).trimEnd()}…`
-}
 
 function messageText(m) {
   if (!m) {
@@ -102,98 +45,7 @@ function messageText(m) {
   return ''
 }
 
-/** Compact, readable transcript for the recap model: user asks, assistant
- *  answers, and tool activity without full tool payloads. */
 // ── UI ──────────────────────────────────────────────────────────────────────
-const wrap = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: '4px',
-  minWidth: 0,
-  padding: '7px 9px',
-  borderRadius: '10px',
-  border: '1px solid color-mix(in srgb, var(--ui-accent) 20%, var(--ui-stroke-secondary))',
-  background: 'color-mix(in srgb, var(--ui-accent) 6%, transparent)',
-  color: 'var(--ui-text-secondary)',
-  fontSize: '11.5px',
-  lineHeight: 1.45
-}
-
-const head = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: '6px',
-  minWidth: 0,
-  cursor: 'pointer',
-  userSelect: 'none'
-}
-
-const label = {
-  fontWeight: 600,
-  letterSpacing: '0.01em',
-  color: 'var(--ui-text-primary)',
-  flexShrink: 0
-}
-
-const muted = {
-  color: 'var(--ui-text-tertiary)'
-}
-
-const bodyCollapsed = {
-  overflow: 'hidden',
-  whiteSpace: 'nowrap',
-  textOverflow: 'ellipsis',
-  color: 'var(--ui-text-primary)',
-  fontWeight: 500
-}
-
-const bodyExpanded = {
-  overflow: 'auto',
-  maxHeight: '180px',
-  whiteSpace: 'pre-wrap',
-  color: 'var(--ui-text-primary)',
-  fontWeight: 500
-}
-
-const iconButton = {
-  border: '1px solid var(--ui-stroke-secondary)',
-  background: 'var(--ui-chat-bubble-opaque-background, var(--ui-bg-editor))',
-  color: 'var(--ui-text-secondary)',
-  cursor: 'pointer',
-  padding: '1px 4px',
-  borderRadius: '4px',
-  fontSize: '12px',
-  lineHeight: 1,
-  minWidth: '18px',
-  height: '18px',
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  flexShrink: 0
-}
-
-const summaryPill = {
-  ...iconButton,
-  fontSize: '10px',
-  lineHeight: 1.2,
-  padding: '1px 6px',
-  borderRadius: '5px',
-  whiteSpace: 'nowrap',
-  minWidth: '68px',
-  width: '68px',
-  border: '1px solid color-mix(in srgb, var(--ui-accent) 42%, var(--ui-stroke-secondary))',
-  background: 'color-mix(in srgb, var(--ui-accent) 30%, var(--ui-bg-editor))',
-  color: 'var(--ui-text-primary)'
-}
-
-const iconStack = {
-  display: 'flex',
-  flexDirection: 'row',
-  alignItems: 'center',
-  gap: '3px',
-  flexShrink: 0
-}
-
 // ── discuss side chats ──────────────────────────────────────────────────────
 // One branch per main session (or more, if the user chooses New). The side
 // chat is a real child session: full parent transcript, its own model, its own
@@ -309,17 +161,42 @@ function currentDiscussParent() {
   }
 }
 
-function latestRecapFor(parentKey) {
-  return ''
+/** One line that stands for a tool row in the seed: the tool name and a short
+ *  preview of its arguments or result. The full tool output is not kept. */
+function toolLine(message) {
+  const name = message.name || 'tool'
+  const context = typeof message.context === 'string' ? message.context.trim() : ''
+  if (context) {
+    return `TOOL: ${name} ${context}`.trim()
+  }
+  let args = ''
+  if (message.args && typeof message.args === 'object') {
+    try {
+      args = JSON.stringify(message.args)
+    } catch {
+      args = ''
+    }
+  }
+  if (!args && typeof message.content === 'string') {
+    args = message.content
+  }
+  const preview = args.replace(/\s+/g, ' ').trim().slice(0, 160)
+  return preview ? `TOOL: ${name} ${preview}` : `TOOL: ${name}`
 }
 
-/** Newest-biased seed from the LIVE session history. Tool-call-only assistant
- *  rows are skipped, so a 400-message working context collapses to the
- *  user/assistant conversation that matters for a decision side chat. */
+/** Newest-biased seed from the LIVE session history: user and assistant
+ *  messages, plus a one-line summary for each tool row. */
 function buildDiscussSeed(messages) {
   const rows = []
   for (const message of messages || []) {
-    if (!message || (message.role !== 'user' && message.role !== 'assistant')) {
+    if (!message) {
+      continue
+    }
+    if (message.role === 'tool') {
+      rows.push({ role: 'tool', content: toolLine(message) })
+      continue
+    }
+    if (message.role !== 'user' && message.role !== 'assistant') {
       continue
     }
     if (message.display_kind === 'hidden') {
@@ -351,49 +228,52 @@ function buildDiscussSeed(messages) {
   return selected
 }
 
-function cleanDiscussTitle(text) {
-  let value = String(text || '')
-    .replace(/^```[a-z]*\s*/i, '')
-    .replace(/```$/i, '')
-    .trim()
-    .replace(/^["'`]+|["'`]+$/g, '')
-    .replace(/^title:\s*/i, '')
-    .replace(/\s+/g, ' ')
-    .replace(/[.!?;:,]+$/g, '')
-    .trim()
-  if (value.length > 60) {
-    value = `${value.slice(0, 57).trimEnd()}…`
+/** Read the parent transcript again and return the rows that are newer than
+ *  the ones already seeded into this side chat. Rows are compared by role and
+ *  text, so a re-read is safe even when the parent was compacted. */
+async function refreshSeed(chat) {
+  if (!chat || !chat.parentSessionId) {
+    return []
   }
-  return value
-}
-
-async function generateDiscussTitle({ parentSessionId, latestReply, latestSummary, recap }) {
-  const basis = String(latestSummary || latestReply || recap || '').trim()
-  if (!basis) {
-    return ''
-  }
+  let history
   try {
-    const res = await host.request(
-      'llm.oneshot',
-      {
-        session_id: parentSessionId,
-        instructions:
-          'Write a 3-6 word title for a side discussion about the latest main-session context. Describe the concrete topic. Do not use the words "Discuss", "Side chat", "Summary", or "Session". Return only the title, no quotes and no trailing punctuation.',
-        input: basis.slice(0, 2000),
-        max_tokens: 24,
-        temperature: 0.2,
-        task: 'title_generation'
-      },
-      30000
+    history = await host.request(
+      'session.history',
+      { session_id: chat.parentSessionId },
+      60000
     )
-    const title = cleanDiscussTitle(res && typeof res.text === 'string' ? res.text : '')
-    if (/^(discuss|side chat|summary|session|untitled)$/i.test(title)) {
-      return ''
-    }
-    return title
   } catch {
-    return ''
+    return []
   }
+  const rows = buildDiscussSeed((history && history.messages) || [])
+  const seen = chat.seededRows || []
+  const key = row => `${row.role}\u0000${row.content}`
+  // If the previous seed is a prefix of the new rows, only the rows after it
+  // are new. Otherwise fall back to a key set, which also covers a parent that
+  // was compacted between turns.
+  let fresh = []
+  if (seen.length && seen.length <= rows.length) {
+    let aligned = true
+    for (let i = 0; i < seen.length; i += 1) {
+      if (key(seen[i]) !== key(rows[i])) {
+        aligned = false
+        break
+      }
+    }
+    if (aligned) {
+      fresh = rows.slice(seen.length)
+    }
+  }
+  if (!fresh.length) {
+    const seenKeys = new Set(seen.map(key))
+    fresh = rows.filter(row => !seenKeys.has(key(row)))
+  }
+  if (!fresh.length) {
+    return []
+  }
+  chat.seededRows = rows
+  chat.seedCount = rows.length
+  return fresh
 }
 
 async function createDiscuss() {
@@ -421,29 +301,9 @@ async function createDiscuss() {
     )
     const messages = (history && history.messages) || []
     const seed = buildDiscussSeed(messages)
-    const latestReply = lastAssistantText(messages)
-    const recap = latestRecapFor(parent.key)
     const seedTranscript = seed
       .map(message => `${message.role.toUpperCase()}: ${message.content}`)
       .join('\n\n')
-      .slice(0, 16000)
-    const semanticTitle = await generateDiscussTitle({
-      parentSessionId: parent.sessionId,
-      latestReply,
-      latestSummary: '',
-      recap
-    })
-    const desiredTitle = semanticTitle ? `Discuss: ${semanticTitle}` : fallbackTitle
-    const contextNote = recap
-      ? `Earlier session recap:\n${recap}\n\nThe transcript below is the most recent part of the main session.`
-      : 'The transcript below is a compacted view of the main session.'
-    const seeded = [
-      {
-        role: 'system',
-        content: `You are a discussion-only side session branched from the main chat. The main chat is untouched. Do not call tools. Do not modify files. Answer from the provided context. ${contextNote}`
-      },
-      ...seed
-    ]
     const created = await host.request(
       'session.create',
       {
@@ -462,30 +322,8 @@ async function createDiscuss() {
     if (!childRuntimeId || !childStoredId) {
       throw new Error('The side session did not start')
     }
-    const initialCount = created.message_count || seeded.length
-    let finalTitle = fallbackTitle
-    if (desiredTitle !== fallbackTitle) {
-      try {
-        const titleResult = await host.request(
-          'session.title',
-          { session_id: childRuntimeId, title: desiredTitle },
-          60000
-        )
-        finalTitle = (titleResult && titleResult.title) || desiredTitle
-      } catch {
-        const withStamp = `${desiredTitle} · ${stamp}`
-        try {
-          const titleResult = await host.request(
-            'session.title',
-            { session_id: childRuntimeId, title: withStamp },
-            60000
-          )
-          finalTitle = (titleResult && titleResult.title) || withStamp
-        } catch {
-          finalTitle = fallbackTitle
-        }
-      }
-    }
+    const initialCount = created.message_count || 0
+    const finalTitle = fallbackTitle
     const record = {
       parentKey: parent.key,
       parentSessionId: parent.sessionId,
@@ -496,10 +334,9 @@ async function createDiscuss() {
       createdAt: Date.now(),
       title: finalTitle,
       model: parentModel || '',
-      latestReply,
-      latestSummary: '',
-      recap,
-      seedTranscript
+      seedTranscript,
+      seedCount: seed.length,
+      seedRows: seed
     }
     const previous = discussByParent.get(parent.key)
     const previousActive = previous && previous.active ? previous.active : null
@@ -538,10 +375,9 @@ async function createDiscuss() {
       initialCount,
       parentSessionId: parent.sessionId,
       parentKey: parent.key,
-      latestReply,
-      latestSummary: '',
-      recap,
-      seedTranscript
+      seedTranscript,
+      seedCount: seed.length,
+      seedRows: seed
     })
     emitDiscuss()
     openDiscussPane(record)
@@ -573,12 +409,10 @@ function ensureChat(runtimeId, options = {}) {
       contextCount: options.initialCount || 0,
       parentSessionId: options.parentSessionId || '',
       parentKey: options.parentKey || '',
-      latestReply: options.latestReply || '',
-      latestSummary: options.latestSummary || '',
-      recap: options.recap || '',
       seedTranscript: options.seedTranscript || '',
+      seedCount: options.seedCount || 0,
+      seededRows: options.seedRows || [],
       summaryLoading: false,
-      recapLoading: false,
       messages: [],
       streaming: '',
       busy: false,
@@ -601,17 +435,14 @@ function ensureChat(runtimeId, options = {}) {
     if (options.parentKey) {
       chat.parentKey = options.parentKey
     }
-    if (options.latestReply) {
-      chat.latestReply = options.latestReply
-    }
-    if (options.latestSummary) {
-      chat.latestSummary = options.latestSummary
-    }
-    if (options.recap) {
-      chat.recap = options.recap
-    }
     if (options.seedTranscript) {
       chat.seedTranscript = options.seedTranscript
+    }
+    if (options.seedCount) {
+      chat.seedCount = options.seedCount
+    }
+    if (options.seedRows) {
+      chat.seededRows = options.seedRows
     }
   }
   return chat
@@ -681,16 +512,14 @@ function discardSideChat(record) {
     }
   }
   discussRegistry.delete(record.childStoredId)
-  // Ephemeral: close the live session and archive the hidden row so it never
-  // survives the pane. Fire-and-forget; the pane is already gone.
+  // Ephemeral: close the live session, then delete its stored row. Fire and
+  // forget; the pane is already gone. session.delete refuses a live session,
+  // so it runs after the close settles.
   host
     .request('session.close', { session_id: record.childRuntimeId }, 60000)
     .catch(() => undefined)
-  host
-    .request(
-      'session.archive',
-      { session_id: record.childStoredId, archived: true },
-      60000
+    .then(() =>
+      host.request('session.delete', { session_id: record.childStoredId }, 60000)
     )
     .catch(() => undefined)
   emitDiscuss()
@@ -823,12 +652,6 @@ const contextLabel = {
   color: 'var(--ui-text-tertiary)'
 }
 
-const contextSection = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: '2px'
-}
-
 const contextText = {
   fontSize: '11px',
   lineHeight: 1.4,
@@ -836,30 +659,6 @@ const contextText = {
   whiteSpace: 'pre-wrap',
   overflow: 'auto',
   userSelect: 'text'
-}
-
-const contextMore = {
-  border: 'none',
-  background: 'transparent',
-  color: 'var(--ui-accent)',
-  cursor: 'pointer',
-  padding: 0,
-  fontSize: '9px',
-  lineHeight: 1.2,
-  alignSelf: 'flex-start'
-}
-
-const discussPill = {
-  border: '1px solid color-mix(in srgb, var(--ui-accent) 28%, var(--ui-stroke-secondary))',
-  background: 'var(--ui-chat-bubble-opaque-background, var(--ui-bg-editor))',
-  color: 'var(--ui-text-primary)',
-  cursor: 'pointer',
-  padding: '1px 5px',
-  borderRadius: '5px',
-  fontSize: '10px',
-  lineHeight: 1.2,
-  whiteSpace: 'nowrap',
-  flexShrink: 0
 }
 
 function DiscussPane({ chatId }) {
@@ -876,7 +675,6 @@ function DiscussPane({ chatId }) {
   })
   const scrollRef = useRef(null)
   const [contextOpen, setContextOpen] = useState(true)
-  const [handoff, setHandoff] = useState({ status: 'idle', error: '' })
 
   useEffect(() => {
     void hydrateChat(chatId)
@@ -1018,63 +816,6 @@ function DiscussPane({ chatId }) {
   }
 
   const canSend = !chat.busy && input.trim().length > 0
-  const canCopy =
-    !chat.busy &&
-    handoff.status !== 'working' &&
-    chat.messages.some(message => message.role === 'assistant')
-
-  async function copyHandoff() {
-    if (!chat || !canCopy) {
-      return
-    }
-    const transcript = chat.messages
-      .filter(message => message.role === 'user' || message.role === 'assistant')
-      .map(message => `${message.role === 'user' ? 'USER' : 'ASSISTANT'}: ${message.text}`)
-      .join('\n\n')
-      .trim()
-    if (!transcript) {
-      return
-    }
-    setHandoff({ status: 'working', error: '' })
-    try {
-      const res = await host.request(
-        'llm.oneshot',
-        {
-          session_id: chatId,
-          instructions: HANDOFF_INSTRUCTIONS,
-          input: transcript.slice(0, 16000),
-          max_tokens: 600,
-          temperature: 0.2,
-          task: 'title_generation'
-        },
-        90000
-      )
-      const summary = res && typeof res.text === 'string' ? res.text.trim() : ''
-      if (!summary) {
-        throw new Error('The summary came back empty')
-      }
-      const text = [
-        'The user asked a side session about this. The side session advised the following. The user has not necessarily agreed to it. Before acting, confirm the next steps with the user, ideally with a Hermes questionnaire.',
-        '',
-        'SIDE SESSION SUMMARY',
-        summary,
-        '',
-        'STATUS',
-        'No user agreement was recorded in this side session unless DECISIONS says otherwise.',
-        '',
-        'SIDE DISCUSSION TRANSCRIPT',
-        transcript.slice(0, 20000)
-      ].join('\n')
-      await writeClipboardText(text)
-      setHandoff({ status: 'copied', error: '' })
-      window.setTimeout(() => setHandoff({ status: 'idle', error: '' }), 2200)
-    } catch (err) {
-      setHandoff({
-        status: 'idle',
-        error: (err && err.message) || 'Could not copy the handoff'
-      })
-    }
-  }
 
   async function changeModel(value) {
     const option = models.options.find(item => item.value === value)
@@ -1119,7 +860,7 @@ function DiscussPane({ chatId }) {
     }
   }
 
-  function send() {
+  async function send() {
     const text = input.trim()
     if (!text || chat.busy) {
       return
@@ -1132,13 +873,28 @@ function DiscussPane({ chatId }) {
     chat.status = 'Thinking…'
     emitDiscuss()
     const firstTurn = chat.messages.filter(message => message.role === 'assistant').length === 0
-    const seed = firstTurn && chat.seedTranscript
-      ? `Session context (compacted transcript):\n${chat.seedTranscript}\n\n`
-      : ''
+    const initialSeed = firstTurn && chat.seedTranscript
+    let fresh = []
+    if (!firstTurn) {
+      try {
+        fresh = await refreshSeed(chat)
+      } catch {
+        fresh = []
+      }
+    }
+    const freshText = fresh
+      .map(row => `${row.role.toUpperCase()}: ${row.content}`)
+      .join('\n\n')
+    const context =
+      (initialSeed
+        ? `Session context (compacted transcript):\n${chat.seedTranscript}`
+        : '') +
+      (freshText ? `\n\nNew context from the main chat since the last turn:\n${freshText}` : '')
+    const prefix = context ? `${context}\n\n` : ''
     host
       .request(
         'prompt.submit',
-        { session_id: chatId, text: `${DISCUSSION_PREFIX}${seed}${text}` },
+        { session_id: chatId, text: `${DISCUSSION_PREFIX}${prefix}${text}` },
         120000
       )
       .catch(err => {
@@ -1228,7 +984,6 @@ function DiscussPane({ chatId }) {
           chat.error ? jsx('div', { style: paneError, children: chat.error }) : null
         ]
       }),
-      handoff.error ? jsx('div', { style: paneError, children: handoff.error }) : null,
       models.switching ? jsx('div', { style: paneMeta, children: 'Switching model…' }) : null,
       models.error ? jsx('div', { style: paneError, children: models.error }) : null,
       jsxs('div', {
@@ -1283,20 +1038,7 @@ function DiscussPane({ chatId }) {
               jsx('span', { style: { flex: 1 } }),
               jsx(Button, {
                 size: 'sm',
-                variant: 'secondary',
-                onClick: () => void copyHandoff(),
-                disabled: !canCopy,
-                title: 'Copy a summary of this side discussion for the main chat',
-                children:
-                  handoff.status === 'working'
-                    ? 'Copying…'
-                    : handoff.status === 'copied'
-                      ? 'Copied'
-                      : 'Copy'
-              }),
-              jsx(Button, {
-                size: 'sm',
-                onClick: send,
+                onClick: () => void send(),
                 disabled: !canSend,
                 children: chat.busy ? 'Working…' : 'Send'
               })

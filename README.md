@@ -7,17 +7,18 @@ only, and leaves the main chat untouched.
 
 Forked from [answer-summary](https://github.com/ArronPK/hermes-answer-summary)
 (MIT). Side Chat keeps only the side conversation and drops the reply summary,
-the catch-up recap, and all persistence.
+the catch-up recap, the hand-back copy, and all persistence.
 
 ## What it does
 
 - **Attached to one chat.** The side chat seeds from the full transcript of the
-  focused session: the last 80 messages, capped at 40000 characters.
+  focused session: the last 80 messages, capped at 25000 characters. Each tool
+  row appears as one line with the tool name and a short preview.
 - **Text only.** The side session is created with `toolsets: []` and a
   discussion-only system prompt. It cannot call tools or search the web.
 - **Ephemeral.** The side chat lives in memory. It writes nothing to local
   storage. When you close the pane, the plugin closes the side session and
-  archives its hidden row. Nothing survives the tab.
+  deletes its stored row. Nothing survives the tab.
 - **Not in the sidebar.** The side session is created with `hidden: true`, so it
   never appears in the Chats list.
 - **Live beside the main chat.** Both chats run at the same time. Each has its
@@ -54,13 +55,14 @@ To try it before installing, copy `desktop/plugin.js` to
 ## Limits and known issues
 
 - Desktop only. The CLI and the messaging gateway do not load desktop plugins.
-- The seed takes the last 80 messages and at most 40000 characters. Older turns
-  are not included.
-- The seed is captured when the side chat opens. Later turns in the main chat
-  are not added to it.
+- The seed takes the last 80 messages and at most 25000 characters. Older
+  turns are not included.
+- The side chat reads the main chat again on every turn and adds only the
+  messages that are new since the last read. The 80-message and 25000-character
+  caps apply to that read too.
 - The side chat uses the same provider and credentials as the main chat.
-- Closing the pane archives the hidden session row. Until you empty the archive,
-  the row still sits in the archive list.
+- Closing the pane closes the session and deletes its stored row. If the
+  delete fails, an archived row may remain.
 
 ## Development
 
