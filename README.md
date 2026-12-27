@@ -16,10 +16,6 @@ the catch-up recap, the hand-back copy, and all persistence.
 The side chat runs in a docked pane on the right. It sees the main chat
 transcript and answers in text.
 
-![Side chat answering from the session context](docs/img/side-chat-working.png)
-
-A side chat picks a model and answers a question about the current session.
-
 ## What it does
 
 - **Attached to one chat.** The side chat seeds from the full transcript of the
