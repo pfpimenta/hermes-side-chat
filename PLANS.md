@@ -33,27 +33,27 @@ tools, and never appears in the chats sidebar.
   `session.list` result, and that `toolsets: []` is honoured on
   `session.create`.
 
+- The plugin loads and runs in Desktop: the owner used it in a live chat
+  (button visible, pane opened, answers came back). The desktop log does not
+  record a load line for a disk plugin, so the log is not evidence either way.
+
 ### Not verified yet
 
-- The plugin has not been loaded in the running Desktop app. The app was
-  started before the plugin folder existed, and the log showed no load line.
-- The end-to-end flow (click, pane opens, answer comes back, close discards)
-  is untested in the UI.
+- Closing the pane: that `discardSideChat` archives the hidden row and that the
+  Chats list did not change.
+- That the side chat has no tool calls in a real turn.
 
 ## Next steps
 
-1. Load the plugin in Desktop (Ctrl+K → Reload desktop plugins) and confirm
-   the **Side chat** button shows in the composer strip.
-2. Send one side-chat message. Confirm that the answer arrives and that the
-   side chat has no tool calls.
-3. Close the pane. Confirm the hidden session is archived and the Chats list
-   did not change.
-4. Fix the dead-code warnings (`clip`, unused style objects) and remove them.
-5. Decide whether the seed should refresh on every turn, so the side chat sees
+1. Confirm that closing the pane archives the hidden session and that the
+   Chats list did not change.
+2. Confirm that a side-chat turn makes no tool calls.
+3. Fix the dead-code warnings (`clip`, unused style objects) and remove them.
+4. Decide whether the seed should refresh on every turn, so the side chat sees
    new main-chat messages after it opened.
-6. Decide whether closing the pane should delete the hidden row instead of
+5. Decide whether closing the pane should delete the hidden row instead of
    archiving it.
-7. Add a screenshot to `docs/` and link it in the README.
+6. Add a screenshot to `docs/` and link it in the README.
 
 ## Constraints
 
