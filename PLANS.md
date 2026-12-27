@@ -43,6 +43,15 @@ tools, and never appears in the chats sidebar.
   (button visible, pane opened, answers came back). The desktop log does not
   record a load line for a disk plugin, so the log is not evidence either way.
 
+### Root cause of the empty seed (fixed)
+
+A side chat opened at 13:33:13 got no `Session context` block, so it answered
+"I don't have that context here". The parent chat hit a context compression at
+13:33:09 (log: "Reached maximum iterations (16). Requesting summary..."), five
+seconds before the side chat read `session.history` at open time. The plugin
+now retries the read on the first send when the open-time seed is empty
+(`loadSeedOnDemand`).
+
 ### Not verified yet
 
 - Closing the pane after the switch from `session.archive` to
