@@ -1,0 +1,15 @@
+name: side-chat
+version: 0.1.0
+description: >-
+  Ephemeral side chat for Hermes Desktop: a docked side conversation attached to
+  the chat you are in. It sees the full transcript of that chat, has no tools,
+  and is never listed in the chats sidebar. Close the pane and it is gone.
+manifest_version: 1
+kind: standalone
+author: pfpimenta
+license: MIT
+homepage: https://github.com/pfpimenta/hermes-side-chat
+requires_hermes: ">=0.23.0"
+capabilities: []
+requires_env: []
+python_dependencies: []
