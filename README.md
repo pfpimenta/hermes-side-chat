@@ -16,11 +16,6 @@ the catch-up recap, the hand-back copy, and all persistence.
 The side chat runs in a docked pane on the right. It sees the main chat
 transcript and answers in text.
 
-![Side chat answering from the session context](docs/img/side-chat-working.png)
-
-The seed line in this screenshot is from a temporary diagnostic. The released
-plugin shows only the pane title.
-
 ## What it does
 
 - **Attached to one chat.** The side chat seeds from the full transcript of the
